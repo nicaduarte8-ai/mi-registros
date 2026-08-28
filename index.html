@@ -1,0 +1,585 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Registro de Territorio</title>
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    <style>
+        :root {
+            --primary: #2d6a4f;
+            --secondary: #40916c;
+            --danger: #e63946;
+            --bg-card: rgba(255, 255, 255, 0.95);
+            --text: #1d3557;
+        }
+
+        * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; }
+
+        body {
+            /* AQUÍ SE CONFIGURA LA IMAGEN DE FONDO */
+            background: url('fondo.jpg') no-repeat center center fixed;
+            background-size: cover;
+            color: var(--text);
+            min-height: 100vh;
+        }
+
+        /* Capa oscura para que el texto sea legible sobre el fondo */
+        .overlay {
+            background-color: rgba(0, 0, 0, 0.4);
+            min-height: 100vh;
+            padding-bottom: 20px;
+        }
+
+        header {
+            background-color: var(--primary);
+            color: white;
+            padding: 15px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.1);
+            position: sticky;
+            top: 0;
+            z-index: 1000;
+        }
+
+        .backup-btns button {
+            background: rgba(255,255,255,0.2);
+            border: 1px solid white;
+            color: white;
+            padding: 5px 10px;
+            border-radius: 5px;
+            cursor: pointer;
+            margin-left: 5px;
+        }
+
+        nav {
+            display: flex;
+            background: rgba(255,255,255,0.9);
+            margin-bottom: 15px;
+        }
+
+        nav button {
+            flex: 1;
+            padding: 15px;
+            border: none;
+            background: none;
+            font-weight: bold;
+            font-size: 16px;
+            color: var(--text);
+            border-bottom: 3px solid transparent;
+            cursor: pointer;
+        }
+
+        nav button.active { border-bottom: 3px solid var(--primary); color: var(--primary); }
+
+        .container {
+            max-width: 800px;
+            margin: 0 auto;
+            padding: 0 10px;
+        }
+
+        .view { display: none; }
+        .view.active { display: block; }
+
+        .card {
+            background: var(--bg-card);
+            padding: 20px;
+            border-radius: 10px;
+            box-shadow: 0 4px 10px rgba(0,0,0,0.2);
+            margin-bottom: 20px;
+        }
+
+        .card.overdue {
+            border: 2px solid var(--danger);
+            background: #fff0f0;
+        }
+
+        .overdue-tag {
+            color: var(--danger);
+            font-weight: bold;
+            display: block;
+            margin-bottom: 10px;
+        }
+
+        label { display: block; margin-top: 15px; font-weight: bold; font-size: 14px; }
+        input, select, textarea {
+            width: 100%;
+            padding: 10px;
+            margin-top: 5px;
+            border: 1px solid #ccc;
+            border-radius: 5px;
+            font-size: 16px;
+        }
+
+        #map { height: 250px; width: 100%; margin-top: 10px; border-radius: 5px; z-index: 1;}
+
+        .btn-main {
+            width: 100%;
+            background: var(--primary);
+            color: white;
+            padding: 15px;
+            border: none;
+            border-radius: 5px;
+            font-size: 18px;
+            margin-top: 20px;
+            cursor: pointer;
+            font-weight: bold;
+        }
+        
+        .btn-location {
+            background: #023e8a; color: white; padding: 10px; border: none; border-radius: 5px; margin-top: 10px; width: 100%; cursor: pointer;
+        }
+
+        .actions { display: flex; gap: 10px; margin-top: 15px; flex-wrap: wrap; }
+        .actions button {
+            flex: 1; padding: 10px; border: none; border-radius: 5px; cursor: pointer; font-weight: bold; color: white; min-width: 100px;
+        }
+        .btn-edit { background: #fca311; }
+        .btn-whatsapp { background: #25d366; }
+        .btn-delete { background: var(--danger); }
+
+        .hidden { display: none !important; }
+
+        .record-item { margin-bottom: 20px; padding-bottom: 15px; border-bottom: 1px solid #ddd; }
+        .record-item:last-child { border-bottom: none; }
+        
+        .type-toggle { display: flex; gap: 10px; margin-bottom: 20px; }
+        .type-toggle label { margin-top: 0; flex: 1; text-align: center; background: #eee; padding: 15px; border-radius: 5px; cursor: pointer;}
+        .type-toggle input[type="radio"] { display: none; }
+        .type-toggle input[type="radio"]:checked + label { background: var(--primary); color: white; }
+
+        .badge { background: var(--primary); color: white; padding: 3px 8px; border-radius: 12px; font-size: 12px;}
+    </style>
+</head>
+<body>
+
+<div class="overlay">
+    <header>
+        <h2>Registro de Territorio</h2>
+        <div class="backup-btns">
+            <button onclick="exportData()">Guardar Copia</button>
+            <label for="importFile" style="display:inline-block; margin:0; cursor:pointer; background:rgba(255,255,255,0.2); border:1px solid white; color:white; padding:5px 10px; border-radius:5px; margin-left:5px;">Recuperar</label>
+            <input type="file" id="importFile" style="display:none;" accept=".json" onchange="importData(event)">
+        </div>
+    </header>
+
+    <nav>
+        <button class="active" onclick="switchTab('form')">Nueva Visita</button>
+        <button onclick="switchTab('revisitas')">Revisitas / Cursos</button>
+        <button onclick="switchTab('noencasa')">No en Casa</button>
+    </nav>
+
+    <div class="container">
+        <div id="view-form" class="view active card">
+            <h3 id="form-title">Registrar Nueva Visita</h3>
+            <input type="hidden" id="recordId">
+
+            <div class="type-toggle">
+                <input type="radio" id="type-revisita" name="visitType" value="revisita" checked onchange="toggleFormFields()">
+                <label for="type-revisita">Persona / Revisita</label>
+
+                <input type="radio" id="type-nocasa" name="visitType" value="noencasa" onchange="toggleFormFields()">
+                <label for="type-nocasa">No en Casa</label>
+            </div>
+
+            <label>Ubicación GPS y Mapa *</label>
+            <button type="button" class="btn-location" onclick="getLocation()">📍 Obtener mi ubicación actual</button>
+            <div id="map"></div>
+            <input type="hidden" id="lat">
+            <input type="hidden" id="lng">
+
+            <label>Dirección exacta *</label>
+            <input type="text" id="address" placeholder="Ej: Calle 123, Barrio Centro" required>
+
+            <label>Detalles de la casa *</label>
+            <input type="text" id="houseDetails" placeholder="Ej: Casa verde, portón negro" required>
+
+            <div id="fields-revisita">
+                <label>Nombre del amo de casa *</label>
+                <input type="text" id="name" placeholder="Nombre de la persona">
+
+                <label>Número de teléfono (Opcional)</label>
+                <input type="tel" id="phone" placeholder="Ej: +595...">
+
+                <label>Día de la conversación (Visita actual) *</label>
+                <input type="date" id="date">
+
+                <label>Próxima visita (Reagendar) *</label>
+                <input type="date" id="nextVisit">
+
+                <label>¿De qué se habló? (Detalles de la revisión) *</label>
+                <textarea id="topic" rows="3" placeholder="Resumen de la charla..."></textarea>
+
+                <label>Publicación presentada</label>
+                <select id="publication" onchange="toggleOtherPub()">
+                    <option value="Folleto: Disfrute de la vida">Folleto: Disfrute de la vida</option>
+                    <option value="Libro: Disfrute de la vida">Libro: Disfrute de la vida</option>
+                    <option value="Revista La Atalaya">Revista La Atalaya</option>
+                    <option value="Revista ¡Despertad!">Revista ¡Despertad!</option>
+                    <option value="Otra">Otra publicación (Opcional)</option>
+                </select>
+                <input type="text" id="otherPublication" class="hidden" placeholder="Escribe el nombre de la otra publicación">
+
+                <label>Lección o parte analizada</label>
+                <input type="text" id="lesson" placeholder="Ej: Lección 1, punto 3">
+
+                <label>Cantidad de visitas previas (Para marcar como Curso)</label>
+                <input type="number" id="visitCount" value="1" min="1">
+            </div>
+
+            <button class="btn-main" onclick="saveRecord()">Guardar Registro</button>
+        </div>
+
+        <div id="view-revisitas" class="view card">
+            <h3>Revisitas y Cursos Bíblicos</h3>
+            <p style="font-size: 12px; margin-bottom: 15px; color: #555;">(Agrupadas por fecha si son cursos, o por ubicación)</p>
+            <div id="list-revisitas"></div>
+        </div>
+
+        <div id="view-noencasa" class="view card">
+            <h3>No en Casa</h3>
+            <p style="font-size: 12px; margin-bottom: 15px; color: #555;">(Agrupados por ubicación para hacer de una vez)</p>
+            <div id="list-noencasa"></div>
+        </div>
+    </div>
+</div>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+    let map;
+    let marker;
+    let records = JSON.parse(localStorage.getItem('registroTerritorio')) || [];
+
+    // Inicializar Fechas de Hoy
+    document.getElementById('date').valueAsDate = new Date();
+    let tomorrow = new Date(); tomorrow.setDate(tomorrow.getDate() + 7);
+    document.getElementById('nextVisit').valueAsDate = tomorrow;
+
+    // Iniciar Mapa
+    function initMap(lat = -25.286, lng = -57.649) { // Coordenadas por defecto (Asunción)
+        if (!map) {
+            map = L.map('map').setView([lat, lng], 15);
+            L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19 }).addTo(map);
+            marker = L.marker([lat, lng], { draggable: true }).addTo(map);
+            
+            // Si el marcador se mueve, actualizamos las coordenadas
+            marker.on('dragend', function(e) {
+                document.getElementById('lat').value = marker.getLatLng().lat;
+                document.getElementById('lng').value = marker.getLatLng().lng;
+            });
+
+            // Si hacen clic en el mapa, mover el marcador a la casa específica
+            map.on('click', function(e) {
+                marker.setLatLng(e.latlng);
+                document.getElementById('lat').value = e.latlng.lat;
+                document.getElementById('lng').value = e.latlng.lng;
+            });
+        } else {
+            map.setView([lat, lng], 15);
+            marker.setLatLng([lat, lng]);
+        }
+        document.getElementById('lat').value = lat;
+        document.getElementById('lng').value = lng;
+    }
+
+    // Obtener GPS del Dispositivo
+    function getLocation() {
+        if (navigator.geolocation) {
+            navigator.geolocation.getCurrentPosition(
+                (position) => {
+                    initMap(position.coords.latitude, position.coords.longitude);
+                },
+                (error) => {
+                    alert("Error al obtener ubicación. Asegúrate de encender el GPS y dar permisos. Puedes marcar el punto en el mapa manualmente.");
+                    initMap(); // Inicia con coordenadas por defecto para que puedan mover el pin
+                }, { enableHighAccuracy: true }
+            );
+        } else {
+            alert("Geolocalización no soportada en este navegador.");
+            initMap();
+        }
+    }
+
+    // Navegación entre pestañas
+    function switchTab(tab) {
+        document.querySelectorAll('.view').forEach(v => v.classList.remove('active'));
+        document.querySelectorAll('nav button').forEach(b => b.classList.remove('active'));
+        
+        if (tab === 'form') {
+            document.getElementById('view-form').classList.add('active');
+            document.querySelector('nav button:nth-child(1)').classList.add('active');
+            setTimeout(() => { if(map) map.invalidateSize(); }, 200);
+        } else if (tab === 'revisitas') {
+            document.getElementById('view-revisitas').classList.add('active');
+            document.querySelector('nav button:nth-child(2)').classList.add('active');
+            renderRevisitas();
+        } else if (tab === 'noencasa') {
+            document.getElementById('view-noencasa').classList.add('active');
+            document.querySelector('nav button:nth-child(3)').classList.add('active');
+            renderNoEnCasa();
+        }
+    }
+
+    // Ocultar/Mostrar campos dependiendo de "Revisita" o "No en casa"
+    function toggleFormFields() {
+        const isRevisita = document.getElementById('type-revisita').checked;
+        const fields = document.getElementById('fields-revisita');
+        if (isRevisita) {
+            fields.classList.remove('hidden');
+        } else {
+            fields.classList.add('hidden');
+        }
+    }
+
+    // Mostrar campo extra si eligen "Otra" publicación
+    function toggleOtherPub() {
+        const pub = document.getElementById('publication').value;
+        const otherInput = document.getElementById('otherPublication');
+        if (pub === 'Otra') {
+            otherInput.classList.remove('hidden');
+        } else {
+            otherInput.classList.add('hidden');
+        }
+    }
+
+    // Guardar los datos localmente
+    function saveRecord() {
+        const type = document.getElementById('type-revisita').checked ? 'revisita' : 'noencasa';
+        
+        // Validaciones que NO se pueden saltar
+        const address = document.getElementById('address').value.trim();
+        const details = document.getElementById('houseDetails').value.trim();
+        const lat = document.getElementById('lat').value;
+        const lng = document.getElementById('lng').value;
+
+        if(!address || !details) return alert("La dirección y los detalles de la casa no se pueden saltar.");
+        if(!lat || !lng) return alert("Debes marcar la ubicación en el mapa (puedes usar el botón GPS).");
+
+        let record = {
+            id: document.getElementById('recordId').value || Date.now().toString(),
+            type: type,
+            address: address,
+            houseDetails: details,
+            lat: lat,
+            lng: lng,
+        };
+
+        if (type === 'revisita') {
+            record.name = document.getElementById('name').value.trim();
+            record.topic = document.getElementById('topic').value.trim();
+            record.date = document.getElementById('date').value;
+            record.nextVisit = document.getElementById('nextVisit').value;
+            
+            if(!record.name || !record.topic || !record.date || !record.nextVisit) {
+                return alert("En una revisita, Nombre, Tema de conversación, Fecha y Próxima visita son obligatorios.");
+            }
+
+            record.phone = document.getElementById('phone').value.trim();
+            record.lesson = document.getElementById('lesson').value.trim();
+            record.visitCount = parseInt(document.getElementById('visitCount').value) || 1;
+            
+            let pub = document.getElementById('publication').value;
+            if(pub === 'Otra') pub = document.getElementById('otherPublication').value;
+            record.publication = pub;
+        }
+
+        // Buscar si existe para actualizar, sino agregar nuevo
+        const index = records.findIndex(r => r.id === record.id);
+        if (index > -1) {
+            records[index] = record;
+        } else {
+            records.push(record);
+        }
+
+        localStorage.setItem('registroTerritorio', JSON.stringify(records));
+        alert("Registro guardado exitosamente en el navegador.");
+        limpiarFormulario();
+        switchTab(type === 'revisita' ? 'revisitas' : 'noencasa');
+    }
+
+    function limpiarFormulario() {
+        document.getElementById('recordId').value = '';
+        document.getElementById('address').value = '';
+        document.getElementById('houseDetails').value = '';
+        document.getElementById('name').value = '';
+        document.getElementById('phone').value = '';
+        document.getElementById('topic').value = '';
+        document.getElementById('lesson').value = '';
+        document.getElementById('form-title').innerText = "Registrar Nueva Visita";
+    }
+
+    function editRecord(id) {
+        const record = records.find(r => r.id === id);
+        if(!record) return;
+
+        document.getElementById('recordId').value = record.id;
+        document.getElementById('address').value = record.address;
+        document.getElementById('houseDetails').value = record.houseDetails;
+        
+        if (record.type === 'revisita') {
+            document.getElementById('type-revisita').checked = true;
+            document.getElementById('name').value = record.name;
+            document.getElementById('phone').value = record.phone || '';
+            document.getElementById('date').value = record.date;
+            document.getElementById('nextVisit').value = record.nextVisit;
+            document.getElementById('topic').value = record.topic;
+            document.getElementById('lesson').value = record.lesson || '';
+            document.getElementById('visitCount').value = record.visitCount || 1;
+            
+            // set publication
+            const pubSelect = document.getElementById('publication');
+            let found = false;
+            for(let i=0; i<pubSelect.options.length; i++){
+                if(pubSelect.options[i].value === record.publication){
+                    pubSelect.selectedIndex = i; found = true; break;
+                }
+            }
+            if(!found) {
+                pubSelect.value = 'Otra';
+                document.getElementById('otherPublication').value = record.publication;
+                document.getElementById('otherPublication').classList.remove('hidden');
+            } else {
+                document.getElementById('otherPublication').classList.add('hidden');
+            }
+        } else {
+            document.getElementById('type-nocasa').checked = true;
+        }
+        
+        toggleFormFields();
+        document.getElementById('form-title').innerText = "Editando Visita / Reagendar";
+        switchTab('form');
+        initMap(record.lat, record.lng);
+    }
+
+    function deleteRecord(id) {
+        if(confirm("¿Estás seguro de que ya no deseas continuar y quieres borrar este registro?")) {
+            records = records.filter(r => r.id !== id);
+            localStorage.setItem('registroTerritorio', JSON.stringify(records));
+            renderRevisitas();
+            renderNoEnCasa();
+        }
+    }
+
+    function shareWhatsApp(id) {
+        const r = records.find(x => x.id === id);
+        let texto = "";
+        if(r.type === 'revisita') {
+            texto = `Hola, comparto datos de Revisita:%0A👤 Nombre: ${r.name}%0A📍 Dirección: ${r.address} (${r.houseDetails})%0A📱 Tel: ${r.phone || 'N/A'}%0A📖 Tema: ${r.topic}%0A📚 Libro/Folleto: ${r.publication} (${r.lesson})%0A🗓 Próxima visita: ${r.nextVisit}%0A🗺 Mapa: https://www.google.com/maps/search/?api=1&query=${r.lat},${r.lng}`;
+        } else {
+            texto = `Hola, comparto registro de No en casa:%0A📍 Dirección: ${r.address} (${r.houseDetails})%0A🗺 Mapa: https://www.google.com/maps/search/?api=1&query=${r.lat},${r.lng}`;
+        }
+        window.open('https://api.whatsapp.com/send?text=' + texto, '_blank');
+    }
+
+    // Renderizar Revisitas
+    function renderRevisitas() {
+        const container = document.getElementById('list-revisitas');
+        container.innerHTML = '';
+        const today = new Date().toISOString().split('T')[0];
+
+        // Filtrar y Ordenar: Si es curso (visitas > 1) ordena por fecha, si no, por dirección
+        let revs = records.filter(r => r.type === 'revisita');
+        revs.sort((a, b) => {
+            if (a.visitCount > 1 && b.visitCount > 1) return a.nextVisit.localeCompare(b.nextVisit);
+            return a.address.localeCompare(b.address);
+        });
+
+        if(revs.length === 0) container.innerHTML = "<p>No hay revisitas registradas.</p>";
+
+        revs.forEach(r => {
+            const isOverdue = r.nextVisit < today;
+            let html = `
+            <div class="record-item ${isOverdue ? 'overdue' : ''}">
+                ${isOverdue ? '<span class="overdue-tag">⚠️ Visita Atrasada - Por favor Reagendar</span>' : ''}
+                <h4>👤 ${r.name} ${r.visitCount > 1 ? '<span class="badge">Curso</span>' : ''}</h4>
+                <p>📍 ${r.address} (${r.houseDetails})</p>
+                <p>📞 ${r.phone || 'Sin número'}</p>
+                <p>🗓 <b>Próxima Visita:</b> ${r.nextVisit}</p>
+                <p>📖 ${r.publication} ${r.lesson ? ' - ' + r.lesson : ''}</p>
+                <p>💬 <b>Hablado:</b> ${r.topic}</p>
+                <p><a href="https://www.google.com/maps/search/?api=1&query=${r.lat},${r.lng}" target="_blank">🗺 Abrir en Google Maps</a></p>
+                
+                <div class="actions">
+                    <button class="btn-edit" onclick="editRecord('${r.id}')">✏️ Editar / Reagendar</button>
+                    <button class="btn-whatsapp" onclick="shareWhatsApp('${r.id}')">💬 Enviar WhatsApp</button>
+                    <button class="btn-delete" onclick="deleteRecord('${r.id}')">🗑️ Borrar</button>
+                </div>
+            </div>`;
+            container.innerHTML += html;
+        });
+    }
+
+    // Renderizar No en Casa
+    function renderNoEnCasa() {
+        const container = document.getElementById('list-noencasa');
+        container.innerHTML = '';
+        
+        let nocasa = records.filter(r => r.type === 'noencasa');
+        // Agrupados por ubicación (alfabético por dirección)
+        nocasa.sort((a, b) => a.address.localeCompare(b.address));
+
+        if(nocasa.length === 0) container.innerHTML = "<p>No hay registros de 'No en casa'.</p>";
+
+        nocasa.forEach(r => {
+            let html = `
+            <div class="record-item">
+                <h4>🚪 No en casa</h4>
+                <p>📍 ${r.address}</p>
+                <p>🏠 Detalles: ${r.houseDetails}</p>
+                <p><a href="https://www.google.com/maps/search/?api=1&query=${r.lat},${r.lng}" target="_blank">🗺 Abrir en Google Maps</a></p>
+                
+                <div class="actions">
+                    <button class="btn-edit" onclick="editRecord('${r.id}')">✏️ Editar / Convertir a Visita</button>
+                    <button class="btn-whatsapp" onclick="shareWhatsApp('${r.id}')">💬 Enviar WhatsApp</button>
+                    <button class="btn-delete" onclick="deleteRecord('${r.id}')">🗑️ Borrar</button>
+                </div>
+            </div>`;
+            container.innerHTML += html;
+        });
+    }
+
+    // Copia de Seguridad (Exportar)
+    function exportData() {
+        const dataStr = JSON.stringify(records);
+        const dataUri = 'data:application/json;charset=utf-8,'+ encodeURIComponent(dataStr);
+        const exportFileDefaultName = 'Copia_Territorio.json';
+
+        let linkElement = document.createElement('a');
+        linkElement.setAttribute('href', dataUri);
+        linkElement.setAttribute('download', exportFileDefaultName);
+        linkElement.click();
+    }
+
+    // Recuperar Copia de Seguridad (Importar)
+    function importData(event) {
+        const file = event.target.files[0];
+        if (!file) return;
+
+        const reader = new FileReader();
+        reader.onload = function(e) {
+            try {
+                const contents = e.target.result;
+                const importedRecords = JSON.parse(contents);
+                if(Array.isArray(importedRecords)) {
+                    records = importedRecords;
+                    localStorage.setItem('registroTerritorio', JSON.stringify(records));
+                    alert("Copia de seguridad restaurada con éxito.");
+                    switchTab('revisitas');
+                }
+            } catch(e) {
+                alert("Error al leer el archivo. Asegúrate de que es el archivo JSON de copia de seguridad correcto.");
+            }
+        };
+        reader.readAsText(file);
+    }
+
+    // Al cargar la página, iniciar el mapa
+    window.onload = () => {
+        setTimeout(initMap, 500); 
+    };
+
+</script>
+</body>
+</html>
